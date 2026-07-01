@@ -1,98 +1,301 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from "react";
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  Alert,
+} from "react-native";
+import { MaterialIcons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { supabase } from "../../lib/supabase";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+type Task = {
+  id: string;
+  title: string;
+  completed: boolean;
+};
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const router = useRouter();
+  const [task, setTask] = useState("");
+  const [tasks, setTasks] = useState<Task[]>([]);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  useEffect(() => {
+    loadTasks();
+  }, []);
+
+  async function loadTasks() {
+    const { data, error } = await supabase
+      .from("tasks")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.log("LOAD ERROR:", error);
+      Alert.alert("Load Error", error.message);
+      return;
+    }
+
+    setTasks((data as Task[]) || []);
+  }
+
+  async function handleAddTask() {
+    if (task.trim() === "") {
+      Alert.alert("Validation", "Please enter a task.");
+      return;
+    }
+
+    const { error } = await supabase
+      .from("tasks")
+      .insert([
+        {
+          title: task,
+          completed: false,
+        },
+      ]);
+
+    if (error) {
+      console.log("INSERT ERROR:", error);
+      Alert.alert("Insert Error", error.message);
+      return;
+    }
+
+    setTask("");
+    loadTasks();
+  }
+
+  async function toggleTask(
+    id: string,
+    completed: boolean
+  ) {
+    const { error } = await supabase
+      .from("tasks")
+      .update({
+        completed: !completed,
+      })
+      .eq("id", id);
+
+    if (error) {
+      console.log("UPDATE ERROR:", error);
+      Alert.alert("Update Error", error.message);
+      return;
+    }
+
+    loadTasks();
+  }
+
+  async function deleteTask(id: string) {
+    const { error } = await supabase
+      .from("tasks")
+      .delete()
+      .eq("id", id);
+
+    if (error) {
+      console.log("DELETE ERROR:", error);
+      Alert.alert("Delete Error", error.message);
+      return;
+    }
+
+    loadTasks();
+  }
+
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{
+        paddingBottom: 40,
+      }}
+    >
+      <View style={headerStyles.header}>
+        <View style={headerStyles.headerRow}>
+          <View>
+            <Text style={headerStyles.title}>
+              TaskFlow
+            </Text>
+
+            <Text style={styles.counter}>
+              Tasks Count: {tasks.length}
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            style={headerStyles.cameraButton}
+            onPress={() => router.push("/camera")}
+          >
+            <MaterialIcons
+              name="camera-alt"
+              size={22}
+              color="#fff"
+            />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <View style={styles.inputRow}>
+        <TextInput
+          style={styles.input}
+          placeholder="Enter Task"
+          value={task}
+          onChangeText={setTask}
+        />
+
+        <TouchableOpacity
+          style={styles.addButton}
+          onPress={handleAddTask}
+        >
+          <MaterialIcons
+            name="add"
+            size={22}
+            color="#fff"
+          />
+        </TouchableOpacity>
+      </View>
+
+      {tasks.map((item) => (
+        <View
+          key={item.id}
+          style={styles.taskRow}
+        >
+          <TouchableOpacity
+            onPress={() =>
+              toggleTask(
+                item.id,
+                item.completed
+              )
+            }
+          >
+            <MaterialIcons
+              name={
+                item.completed
+                  ? "check-box"
+                  : "check-box-outline-blank"
+              }
+              size={22}
+              color={
+                item.completed
+                  ? "#2E5BBA"
+                  : "#5A6472"
+              }
+            />
+          </TouchableOpacity>
+
+          <Text
+            style={[
+              styles.taskText,
+              item.completed &&
+                styles.completedTask,
+            ]}
+          >
+            {item.title}
+          </Text>
+
+          <TouchableOpacity
+            style={styles.deleteButton}
+            onPress={() =>
+              deleteTask(item.id)
+            }
+          >
+            <MaterialIcons
+              name="delete"
+              size={22}
+              color="#E53935"
+            />
+          </TouchableOpacity>
+        </View>
+      ))}
+    </ScrollView>
   );
 }
 
+const headerStyles = StyleSheet.create({
+  header: {
+    paddingTop: 50,
+    paddingBottom: 16,
+    marginBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
+  },
+
+  headerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-end",
+  },
+
+  title: {
+    fontSize: 32,
+    fontWeight: "bold",
+    color: "#1F2A44",
+  },
+
+  cameraButton: {
+    backgroundColor: "#2E5BBA",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+});
+
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  container: {
+    flex: 1,
+    backgroundColor: "#fff",
+    paddingHorizontal: 20,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+
+  counter: {
+    marginTop: 5,
+    color: "#666",
+    fontSize: 14,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+
+  inputRow: {
+    flexDirection: "row",
+    marginBottom: 20,
+  },
+
+  input: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 8,
+    padding: 12,
+    marginRight: 10,
+  },
+
+  addButton: {
+    backgroundColor: "#2E5BBA",
+    borderRadius: 8,
+    width: 55,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  taskRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
+  },
+
+  taskText: {
+    flex: 1,
+    marginLeft: 12,
+    fontSize: 16,
+  },
+
+  completedTask: {
+    textDecorationLine: "line-through",
+    color: "#888",
+  },
+
+  deleteButton: {
+    padding: 6,
   },
 });
